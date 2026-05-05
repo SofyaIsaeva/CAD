@@ -1,0 +1,1987 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebCAD — 2D/3D САПР в браузере</title>
+<style>
+:root {
+  --bg-primary: #1e1e2e;
+  --bg-secondary: #252536;
+  --bg-tertiary: #2d2d3f;
+  --bg-hover: #3a3a50;
+  --bg-active: #4a4a65;
+  --text-primary: #e0e0f0;
+  --text-secondary: #a0a0b8;
+  --text-muted: #707088;
+  --accent: #7c6ff7;
+  --accent-hover: #9589f0;
+  --accent-dark: #5a4dd0;
+  --border: #3a3a50;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --error: #f87171;
+  --panel-width: 240px;
+  --toolbar-width: 48px;
+  --topbar-height: 44px;
+  --bottombar-height: 32px;
+  --radius: 6px;
+  --shadow: 0 2px 8px rgba(0,0,0,0.3);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+}
+#topbar {
+  position: fixed; top:0; left:0; right:0;
+  height: var(--topbar-height);
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  z-index: 100;
+  gap: 4px;
+}
+#topbar .logo {
+  font-weight: 700; font-size: 16px; color: var(--accent);
+  margin-right: 16px; letter-spacing: 1px;
+}
+.menu-group { display: flex; align-items: center; gap: 2px; }
+.menu-btn {
+  background: transparent; border: none; color: var(--text-secondary);
+  padding: 6px 12px; border-radius: var(--radius); cursor: pointer;
+  font-size: 13px; transition: all 0.15s; position: relative;
+}
+.menu-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.menu-btn .dropdown {
+  display: none; position: absolute; top: 100%; left: 0;
+  background: var(--bg-secondary); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+  min-width: 200px; z-index: 200; padding: 4px 0;
+}
+.menu-btn .dropdown.show { display: block; }
+.dropdown-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 16px; cursor: pointer; font-size: 13px;
+  color: var(--text-secondary); transition: background 0.1s;
+}
+.dropdown-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+.dropdown-item .shortcut { color: var(--text-muted); font-size: 11px; margin-left: 16px; }
+.dropdown-item .desc { font-size: 10px; color: var(--text-muted); display: block; margin-top: 1px; }
+.dropdown-divider { height: 1px; background: var(--border); margin: 4px 0; }
+.top-separator { width: 1px; height: 24px; background: var(--border); margin: 0 8px; }
+.top-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.top-btn {
+  background: transparent; border: 1px solid var(--border);
+  color: var(--text-secondary); padding: 5px 10px; border-radius: var(--radius);
+  cursor: pointer; font-size: 12px; transition: all 0.15s;
+  display: flex; align-items: center; gap: 4px; position: relative;
+}
+.top-btn:hover { background: var(--bg-hover); color: var(--text-primary); border-color: var(--accent); }
+.top-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.top-btn.primary:hover { background: var(--accent-hover); }
+
+#left-panel {
+  position: fixed; top: var(--topbar-height); left: 0; bottom: var(--bottombar-height);
+  width: var(--toolbar-width); background: var(--bg-secondary);
+  border-right: 1px solid var(--border); z-index: 90;
+  display: flex; flex-direction: column; padding: 8px 4px;
+  gap: 2px; overflow-y: auto;
+}
+.tool-btn {
+  width: 40px; height: 40px; background: transparent; border: none;
+  border-radius: var(--radius); cursor: pointer; display: flex;
+  align-items: center; justify-content: center; color: var(--text-secondary);
+  font-size: 18px; transition: all 0.15s; position: relative; flex-shrink: 0;
+}
+.tool-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.tool-btn.active { background: var(--accent); color: #fff; }
+.tool-btn .tooltip {
+  display: none; position: absolute; left: 50px; top: 50%;
+  transform: translateY(-50%); background: var(--bg-tertiary);
+  color: var(--text-primary); padding: 6px 10px; border-radius: 4px;
+  font-size: 12px; white-space: nowrap; pointer-events: none;
+  z-index: 300; border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.tool-btn:hover .tooltip { display: block; }
+.tool-separator { height: 1px; background: var(--border); margin: 4px 4px; }
+
+#viewport {
+  position: fixed; top: var(--topbar-height); left: var(--toolbar-width);
+  right: var(--panel-width); bottom: var(--bottombar-height);
+  background: #12121a; overflow: hidden;
+}
+#viewport canvas { display: block; width: 100% !important; height: 100% !important; }
+#fps-counter {
+  position: absolute; top: 8px; left: 8px;
+  background: rgba(0,0,0,0.6); color: var(--success);
+  padding: 2px 8px; border-radius: 4px;
+  font-size: 11px; font-family: monospace; z-index: 10;
+}
+.csg-indicator {
+  position: absolute; top: 8px; right: 8px;
+  background: rgba(0,0,0,0.6); color: var(--warning);
+  padding: 4px 10px; border-radius: 4px;
+  font-size: 11px; z-index: 10;
+}
+#selection-rect {
+  position: absolute; border: 1px dashed var(--accent);
+  background: rgba(124,111,247,0.1); pointer-events: none;
+  display: none; z-index: 5;
+}
+.snap-indicator {
+  position: absolute; width: 12px; height: 12px;
+  border: 2px solid var(--accent); border-radius: 50%;
+  pointer-events: none; z-index: 15; display: none;
+  transform: translate(-50%, -50%);
+}
+
+#right-panel {
+  position: fixed; top: var(--topbar-height); right: 0;
+  bottom: var(--bottombar-height); width: var(--panel-width);
+  background: var(--bg-secondary); border-left: 1px solid var(--border);
+  z-index: 90; display: flex; flex-direction: column; overflow: hidden;
+}
+.panel-tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--bg-tertiary); }
+.panel-tab {
+  flex: 1; padding: 8px; text-align: center; font-size: 12px;
+  cursor: pointer; color: var(--text-secondary);
+  border-bottom: 2px solid transparent; transition: all 0.15s;
+}
+.panel-tab:hover { color: var(--text-primary); }
+.panel-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.panel-content { flex: 1; overflow-y: auto; padding: 8px; }
+.panel-section { margin-bottom: 12px; }
+.panel-section-title {
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: 0.5px; color: var(--text-muted); margin-bottom: 6px;
+}
+.scene-item {
+  display: flex; align-items: center; padding: 6px 8px;
+  border-radius: 4px; cursor: pointer; font-size: 12px;
+  color: var(--text-secondary); transition: all 0.1s; gap: 6px;
+}
+.scene-item:hover { background: var(--bg-hover); }
+.scene-item.selected { background: var(--accent-dark); color: #fff; }
+.scene-item .icon { font-size: 14px; }
+.prop-row { display: flex; align-items: center; margin-bottom: 6px; gap: 6px; }
+.prop-label { font-size: 11px; color: var(--text-muted); min-width: 28px; text-align: right; }
+.prop-input {
+  flex: 1; background: var(--bg-tertiary); border: 1px solid var(--border);
+  color: var(--text-primary); padding: 4px 6px; border-radius: 4px;
+  font-size: 12px; font-family: monospace; width: 0;
+}
+.prop-input:focus { border-color: var(--accent); outline: none; }
+.color-input-wrap { display: flex; align-items: center; gap: 6px; }
+.color-input {
+  width: 24px; height: 24px; border: 1px solid var(--border);
+  border-radius: 4px; cursor: pointer; background: transparent; padding: 0;
+}
+
+#bottombar {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  height: var(--bottombar-height); background: var(--bg-secondary);
+  border-top: 1px solid var(--border); display: flex;
+  align-items: center; padding: 0 12px; z-index: 100; gap: 12px; font-size: 12px;
+}
+.coord-display { font-family: monospace; color: var(--text-secondary); display: flex; gap: 8px; }
+.coord-display span { color: var(--accent); }
+.snap-toggles { display: flex; gap: 4px; margin-left: auto; }
+.snap-btn {
+  background: var(--bg-tertiary); border: 1px solid var(--border);
+  color: var(--text-muted); padding: 2px 8px; border-radius: 3px;
+  cursor: pointer; font-size: 11px; transition: all 0.15s;
+}
+.snap-btn:hover { color: var(--text-secondary); }
+.snap-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.command-input {
+  flex: 1; background: var(--bg-tertiary); border: 1px solid var(--border);
+  color: var(--text-primary); padding: 3px 8px; border-radius: 4px;
+  font-size: 12px; font-family: monospace; max-width: 200px;
+}
+.command-input:focus { border-color: var(--accent); outline: none; }
+
+.modal-overlay {
+  display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.5); z-index: 500;
+  align-items: center; justify-content: center;
+}
+.modal-overlay.show { display: flex; }
+.modal {
+  background: var(--bg-secondary); border: 1px solid var(--border);
+  border-radius: 8px; padding: 20px; min-width: 300px;
+  max-width: 500px; box-shadow: var(--shadow);
+}
+.modal-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+.modal-body { margin-bottom: 16px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.modal-btn {
+  padding: 6px 16px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--bg-tertiary);
+  color: var(--text-primary); cursor: pointer; font-size: 13px;
+  transition: all 0.15s;
+}
+.modal-btn:hover { background: var(--bg-hover); }
+.modal-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.modal-btn.primary:hover { background: var(--accent-hover); }
+
+#notifications {
+  position: fixed; top: calc(var(--topbar-height) + 12px);
+  right: calc(var(--panel-width) + 12px); z-index: 400;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.notification {
+  background: var(--bg-secondary); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 10px 16px;
+  font-size: 13px; box-shadow: var(--shadow);
+  animation: slideIn 0.3s ease; max-width: 320px;
+}
+.notification.success { border-left: 3px solid var(--success); }
+.notification.warning { border-left: 3px solid var(--warning); }
+.notification.error { border-left: 3px solid var(--error); }
+@keyframes slideIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@media (max-width: 768px) {
+  :root { --panel-width: 200px; }
+  .top-btn span.btn-text { display: none; }
+}
+@media (max-width: 480px) {
+  :root { --panel-width: 160px; --toolbar-width: 40px; }
+}
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--bg-active); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <div class="logo">⬡ WebCAD</div>
+  <div class="menu-group">
+    <button class="menu-btn" onclick="toggleMenu('file-menu')" title="Файл: создание, открытие, экспорт">Файл
+      <div class="dropdown" id="file-menu">
+        <div class="dropdown-item" onclick="actionNew()" title="Создать новый проект и очистить сцену">Новый проект<span class="shortcut">Ctrl+N</span><span class="desc">Очистить сцену</span></div>
+        <div class="dropdown-divider"></div>
+        <div class="dropdown-item" onclick="exportSTL()" title="Экспорт всех 3D объектов в бинарный STL файл для 3D печати">Экспорт STL<span class="desc">Бинарный формат для 3D печати</span></div>
+        <div class="dropdown-item" onclick="exportOBJ()" title="Экспорт объектов в текстовый OBJ формат Wavefront">Экспорт OBJ<span class="desc">Текстовый формат Wavefront</span></div>
+        <div class="dropdown-item" onclick="exportPNG()" title="Сохранить скриншот текущего вида в PNG файл">Скриншот PNG<span class="desc">Скриншот текущего вида</span></div>
+      </div>
+    </button>
+    <button class="menu-btn" onclick="toggleMenu('edit-menu')" title="Правка: отмена, повтор, удаление, копирование">Правка
+      <div class="dropdown" id="edit-menu">
+        <div class="dropdown-item" onclick="doUndo()" title="Отменить последнее действие">Отменить<span class="shortcut">Ctrl+Z</span><span class="desc">Отменить последнее действие</span></div>
+        <div class="dropdown-item" onclick="doRedo()" title="Повторить отменённое действие">Повторить<span class="shortcut">Ctrl+Y</span><span class="desc">Повторить отменённое действие</span></div>
+        <div class="dropdown-divider"></div>
+        <div class="dropdown-item" onclick="deleteSelected()" title="Удалить выделенный объект из сцены">Удалить<span class="shortcut">Del</span><span class="desc">Удалить выделенный объект</span></div>
+        <div class="dropdown-item" onclick="copySelected()" title="Создать копию выделенного объекта">Копировать<span class="shortcut">Ctrl+C</span><span class="desc">Создать копию объекта</span></div>
+        <div class="dropdown-item" onclick="selectAll()" title="Выделить последний добавленный объект">Выделить всё<span class="shortcut">Ctrl+A</span><span class="desc">Выделить объект</span></div>
+      </div>
+    </button>
+    <button class="menu-btn" onclick="toggleMenu('view-menu')" title="Вид: стандартные виды, сетка, оси координат">Вид
+      <div class="dropdown" id="view-menu">
+        <div class="dropdown-item" onclick="setView('front')" title="Камера смотрит вдоль оси Z спереди">Вид спереди<span class="shortcut">F</span><span class="desc">Вид вдоль оси Z</span></div>
+        <div class="dropdown-item" onclick="setView('top')" title="Камера смотрит сверху вдоль оси Y">Вид сверху<span class="shortcut">T</span><span class="desc">Вид вдоль оси Y</span></div>
+        <div class="dropdown-item" onclick="setView('right')" title="Камера смотрит справа вдоль оси X">Вид справа<span class="shortcut">R</span><span class="desc">Вид вдоль оси X</span></div>
+        <div class="dropdown-item" onclick="setView('perspective')" title="Изометрическая перспектива">Перспектива<span class="desc">Изометрия</span></div>
+        <div class="dropdown-divider"></div>
+        <div class="dropdown-item" onclick="toggleGrid()" title="Показать/скрыть сетку и рабочую плоскость">Сетка<span class="desc">Показать/скрыть сетку</span></div>
+        <div class="dropdown-item" onclick="toggleAxes()" title="Показать/скрыть оси координат X, Y, Z">Оси координат<span class="desc">Показать/скрыть оси</span></div>
+      </div>
+    </button>
+  </div>
+  <div class="top-separator"></div>
+  <div class="top-actions">
+    <button class="top-btn" onclick="doUndo()" title="Отменить последнее действие (Ctrl+Z)">↩ <span class="btn-text">Отмена</span></button>
+    <button class="top-btn" onclick="doRedo()" title="Повторить отменённое действие (Ctrl+Y)">↪ <span class="btn-text">Повтор</span></button>
+    <div class="top-separator"></div>
+    <button class="top-btn" onclick="exportPNG()" title="Скриншот вида в PNG">📷</button>
+    <button class="top-btn" onclick="exportSTL()" title="Экспорт в STL для 3D печати">📦 STL</button>
+    <button class="top-btn" onclick="exportOBJ()" title="Экспорт в OBJ формат">📦 OBJ</button>
+  </div>
+</div>
+
+<div id="left-panel">
+  <button class="tool-btn active" data-tool="select" onclick="setTool('select')" title="Выделение и выбор объектов кликом">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M4 2l12 8-5 1-3 5z"/></svg>
+    <span class="tooltip">Выделение (V)<br>Клик для выбора объектов</span>
+  </button>
+  <button class="tool-btn" data-tool="point" onclick="setTool('point')" title="Создание точки в рабочей плоскости">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><circle cx="10" cy="10" r="3"/></svg>
+    <span class="tooltip">Точка (P)<br>Клик создаёт точку</span>
+  </button>
+  <button class="tool-btn" data-tool="line" onclick="setTool('line')" title="Рисование линии между двумя точками">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><line x1="3" y1="17" x2="17" y2="3" stroke="currentColor" stroke-width="2"/></svg>
+    <span class="tooltip">Линия (L)<br>Два клика = линия</span>
+  </button>
+  <button class="tool-btn" data-tool="polyline" onclick="setTool('polyline')" title="Рисование цепочки соединённых линий">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3,17 8,8 14,12 17,3"/></svg>
+    <span class="tooltip">Полилиния (PL)<br>Клики + двойной клик для завершения</span>
+  </button>
+  <button class="tool-btn" data-tool="rectangle" onclick="setTool('rectangle')" title="Рисование прямоугольника двумя кликами">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="14" height="10"/></svg>
+    <span class="tooltip">Прямоугольник (R)<br>Два клика = углы</span>
+  </button>
+  <button class="tool-btn" data-tool="circle" onclick="setTool('circle')" title="Рисование окружности: центр и радиус">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/></svg>
+    <span class="tooltip">Окружность (C)<br>Центр + радиус кликом</span>
+  </button>
+  <button class="tool-btn" data-tool="polygon" onclick="setTool('polygon')" title="Рисование многоугольника вершинами">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><polygon points="10,2 18,8 15,17 5,17 2,8"/></svg>
+    <span class="tooltip">Многоугольник (PG)<br>Вершины + двойной клик</span>
+  </button>
+  <div class="tool-separator"></div>
+  <button class="tool-btn" data-tool="extrude" onclick="setTool('extrude')" title="Выдавливание 2D фигуры в 3D тело по оси Z">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><rect x="4" y="12" width="12" height="6" rx="1"/><path d="M7 12V6l3-3 3 3v6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+    <span class="tooltip">Выдавливание (E)<br>2D → 3D по оси Z</span>
+  </button>
+  <button class="tool-btn" data-tool="revolve" onclick="setTool('revolve')" title="Вращение 2D профиля вокруг оси для создания 3D тела">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3v14"/><path d="M10 5c4 0 7 3 7 5s-3 5-7 5"/></svg>
+    <span class="tooltip">Вращение (RV)<br>2D профиль → 3D тело</span>
+  </button>
+  <div class="tool-separator"></div>
+  <button class="tool-btn" data-tool="union" onclick="csgOperation('union')" title="Объединение двух 3D объектов в один (CSG Union)">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><circle cx="8" cy="10" r="6" opacity="0.5"/><circle cx="12" cy="10" r="6" opacity="0.5"/></svg>
+    <span class="tooltip">Объединение (U)<br>CSG Union двух объектов</span>
+  </button>
+  <button class="tool-btn" data-tool="subtract" onclick="csgOperation('subtract')" title="Вычитание второго объекта из первого (CSG Subtract)">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><circle cx="8" cy="10" r="6"/><circle cx="12" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+    <span class="tooltip">Вычитание (S)<br>CSG Subtract A-B</span>
+  </button>
+  <button class="tool-btn" data-tool="intersect" onclick="csgOperation('intersect')" title="Пересечение двух объектов, оставляя общую часть (CSG Intersect)">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M10 4.5c-2 0-3.5 1.5-3.5 3.5v4c0 2 1.5 3.5 3.5 3.5s3.5-1.5 3.5-3.5v-4c0-2-1.5-3.5-3.5-3.5z" opacity="0.8"/></svg>
+    <span class="tooltip">Пересечение (I)<br>CSG Intersect общая часть</span>
+  </button>
+  <div class="tool-separator"></div>
+  <button class="tool-btn" data-tool="move" onclick="setTool('move')" title="Перемещение выделенного объекта с помощью gizmo">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2l3 3h-2v4h4V7l3 3-3 3v-2h-4v4h2l-3 3-3-3h2v-4H5v2l-3-3 3-3v2h4V5H7z"/></svg>
+    <span class="tooltip">Перемещение (M)<br>Gizmo для перетаскивания</span>
+  </button>
+  <button class="tool-btn" data-tool="rotate" onclick="setTool('rotate')" title="Вращение выделенного объекта с помощью gizmo">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 3a7 7 0 0 1 7 7"/><path d="M17 10l-3-3"/><path d="M17 10l-3 3"/></svg>
+    <span class="tooltip">Вращение (O)<br>Gizmo для вращения</span>
+  </button>
+  <button class="tool-btn" data-tool="scale" onclick="setTool('scale')" title="Масштабирование выделенного объекта с помощью gizmo">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="7" width="10" height="10"/><rect x="3" y="3" width="4" height="4"/><line x1="7" y1="7" x2="3" y2="3"/></svg>
+    <span class="tooltip">Масштаб (K)<br>Gizmo для масштабирования</span>
+  </button>
+  <button class="tool-btn" data-tool="mirror" onclick="setTool('mirror')" title="Зеркальное отражение объекта относительно точки клика">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="10" y1="2" x2="10" y2="18"/><path d="M6 6l-3 4 3 4"/><path d="M14 6l3 4-3 4"/></svg>
+    <span class="tooltip">Зеркало (MR)<br>Отражение относительно точки</span>
+  </button>
+  <div class="tool-separator"></div>
+  <button class="tool-btn" data-tool="box3d" onclick="addBox3D()" title="Создание 3D куба/параллелепипеда с заданными размерами">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 2l7 4v8l-7 4-7-4V6z"/><path d="M10 10l7-4M10 10v8M10 10L3 6"/></svg>
+    <span class="tooltip">3D Куб (B)<br>Параллелепипед</span>
+  </button>
+  <button class="tool-btn" data-tool="sphere3d" onclick="addSphere3D()" title="Создание 3D сферы с заданным радиусом">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><ellipse cx="10" cy="10" rx="7" ry="3"/></svg>
+    <span class="tooltip">3D Сфера (S)<br>Шар</span>
+  </button>
+  <button class="tool-btn" data-tool="cylinder3d" onclick="addCylinder3D()" title="Создание 3D цилиндра с радиусом и высотой">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="10" cy="5" rx="5" ry="2"/><path d="M5 5v10c0 1.1 2.2 2 5 2s5-.9 5-2V5"/></svg>
+    <span class="tooltip">3D Цилиндр (Y)<br>Круглое основание</span>
+  </button>
+  <button class="tool-btn" data-tool="cone3d" onclick="addCone3D()" title="Создание 3D конуса с радиусом основания и высотой">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 3L4 15h12z"/><ellipse cx="10" cy="15" rx="6" ry="1.5"/></svg>
+    <span class="tooltip">3D Конус (N)<br>Остроконечный</span>
+  </button>
+</div>
+
+<div id="viewport">
+  <div id="fps-counter">60 FPS</div>
+  <div class="csg-indicator" id="csg-indicator" style="display:none">CSG: выберите 2 объекта</div>
+  <div id="selection-rect"></div>
+  <div class="snap-indicator" id="snap-indicator"></div>
+</div>
+
+<div id="right-panel">
+  <div class="panel-tabs">
+    <div class="panel-tab active" onclick="switchTab('scene')">Сцена</div>
+    <div class="panel-tab" onclick="switchTab('properties')">Свойства</div>
+  </div>
+  <div class="panel-content" id="panel-scene">
+    <div class="panel-section">
+      <div class="panel-section-title">Дерево объектов</div>
+      <div id="scene-tree"></div>
+    </div>
+  </div>
+  <div class="panel-content" id="panel-properties" style="display:none">
+    <div class="panel-section">
+      <div class="panel-section-title">Позиция</div>
+      <div class="prop-row"><span class="prop-label">X</span><input class="prop-input" id="prop-px" type="number" step="0.5" onchange="updateProp('position','x',this.value)"></div>
+      <div class="prop-row"><span class="prop-label">Y</span><input class="prop-input" id="prop-py" type="number" step="0.5" onchange="updateProp('position','y',this.value)"></div>
+      <div class="prop-row"><span class="prop-label">Z</span><input class="prop-input" id="prop-pz" type="number" step="0.5" onchange="updateProp('position','z',this.value)"></div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-section-title">Вращение (°)</div>
+      <div class="prop-row"><span class="prop-label">X</span><input class="prop-input" id="prop-rx" type="number" step="5" onchange="updateProp('rotation','x',this.value)"></div>
+      <div class="prop-row"><span class="prop-label">Y</span><input class="prop-input" id="prop-ry" type="number" step="5" onchange="updateProp('rotation','y',this.value)"></div>
+      <div class="prop-row"><span class="prop-label">Z</span><input class="prop-input" id="prop-rz" type="number" step="5" onchange="updateProp('rotation','z',this.value)"></div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-section-title">Масштаб</div>
+      <div class="prop-row"><span class="prop-label">X</span><input class="prop-input" id="prop-sx" type="number" step="0.1" value="1" onchange="updateProp('scale','x',this.value)"></div>
+      <div class="prop-row"><span class="prop-label">Y</span><input class="prop-input" id="prop-sy" type="number" step="0.1" value="1" onchange="updateProp('scale','y',this.value)"></div>
+      <div class="prop-row"><span class="prop-label">Z</span><input class="prop-input" id="prop-sz" type="number" step="0.1" value="1" onchange="updateProp('scale','z',this.value)"></div>
+    </div>
+    <div class="panel-section">
+      <div class="panel-section-title">Материал</div>
+      <div class="prop-row">
+        <div class="color-input-wrap">
+          <input type="color" class="color-input" id="prop-color" value="#7c6ff7" onchange="updateColor(this.value)">
+          <span style="font-size:12px;color:var(--text-secondary)" id="prop-color-text">#7c6ff7</span>
+        </div>
+      </div>
+      <div class="prop-row"><span class="prop-label" style="min-width:60px">Прозрач.</span><input class="prop-input" id="prop-opacity" type="number" min="0" max="1" step="0.1" value="1" onchange="updateOpacity(this.value)"></div>
+      <div class="prop-row"><span class="prop-label" style="min-width:60px">Wireframe</span><input type="checkbox" id="prop-wireframe" onchange="updateWireframe(this.checked)"></div>
+    </div>
+    <div class="panel-section">
+      <button class="modal-btn" style="width:100%;color:var(--error);border-color:var(--error)" onclick="deleteSelected()" title="Удалить выделенный объект из сцены">🗑 Удалить объект</button>
+    </div>
+  </div>
+</div>
+
+<div id="bottombar">
+  <div class="coord-display">
+    X: <span id="coord-x">0.00</span>
+    Y: <span id="coord-y">0.00</span>
+    Z: <span id="coord-z">0.00</span>
+  </div>
+  <div style="color:var(--text-muted);font-size:11px" id="current-tool-label">Инструмент: Выделение</div>
+  <input class="command-input" id="command-input" placeholder="Команда..." onkeydown="handleCommand(event)">
+  <div class="snap-toggles">
+    <button class="snap-btn active" data-snap="grid" onclick="toggleSnap('grid')">GRID</button>
+    <button class="snap-btn active" data-snap="endpoint" onclick="toggleSnap('endpoint')">END</button>
+    <button class="snap-btn active" data-snap="midpoint" onclick="toggleSnap('midpoint')">MID</button>
+    <button class="snap-btn" data-snap="center" onclick="toggleSnap('center')">CTR</button>
+    <button class="snap-btn" data-snap="intersection" onclick="toggleSnap('intersection')">INT</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal" id="modal">
+    <div class="modal-title" id="modal-title">Заголовок</div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-actions" id="modal-actions"></div>
+  </div>
+</div>
+
+<div id="notifications"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
+
+// ========== ГЛОБАЛЬНОЕ СОСТОЯНИЕ ==========
+const state = {
+  currentTool: 'select',
+  selectedObjects: [],
+  snapModes: { grid: true, endpoint: true, midpoint: true, center: false, intersection: false },
+  gridSize: 1,
+  snapDistance: 0.5,
+  drawPoints: [],
+  isDrawing: false,
+  undoStack: [],
+  redoStack: [],
+  maxUndo: 50,
+  objectCounter: 0,
+  sceneObjects: [],
+  showGrid: true,
+  showAxes: true,
+  commandHistory: [],
+  commandIndex: -1,
+  previewMesh: null,
+};
+
+// ========== СЦЕНА ==========
+const viewport = document.getElementById('viewport');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x12121a);
+scene.fog = new THREE.FogExp2(0x12121a, 0.008);
+
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+camera.position.set(12, 12, 12);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+// ВАЖНО: сначала добавляем canvas, потом resize
+viewport.appendChild(renderer.domElement);
+
+function onResize() {
+  const w = viewport.clientWidth;
+  const h = viewport.clientHeight;
+  if (w === 0 || h === 0) return;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  requestRender();
+}
+window.addEventListener('resize', onResize);
+
+// Вызываем resize после paint
+setTimeout(onResize, 50);
+
+// ========== УПРАВЛЕНИЕ КАМЕРОЙ ==========
+const orbitControls = new OrbitControls(camera, renderer.domElement);
+orbitControls.enableDamping = true;
+orbitControls.dampingFactor = 0.08;
+orbitControls.target.set(0, 0, 0);
+orbitControls.minDistance = 2;
+orbitControls.maxDistance = 200;
+
+const transformControls = new TransformControls(camera, renderer.domElement);
+transformControls.setSize(1.0);
+scene.add(transformControls);
+
+// ВАЖНО: правильно переключаем между orbit и transform
+transformControls.addEventListener('dragging-changed', function(event) {
+  orbitControls.enabled = !event.value;
+  if (event.value) {
+    requestRender();
+  } else {
+    if (state.selectedObjects.length > 0) {
+      updatePropertiesPanel();
+      saveUndoState();
+    }
+  }
+});
+
+transformControls.addEventListener('change', function() {
+  requestRender();
+});
+
+// ========== ОСВЕЩЕНИЕ ==========
+const ambientLight = new THREE.AmbientLight(0x606080, 0.8);
+scene.add(ambientLight);
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+dirLight.position.set(10, 20, 10);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+dirLight.shadow.camera.near = 0.5;
+dirLight.shadow.camera.far = 80;
+dirLight.shadow.camera.left = -20;
+dirLight.shadow.camera.right = 20;
+dirLight.shadow.camera.top = 20;
+dirLight.shadow.camera.bottom = -20;
+scene.add(dirLight);
+
+const fillLight = new THREE.DirectionalLight(0x8888ff, 0.4);
+fillLight.position.set(-10, 8, -10);
+scene.add(fillLight);
+
+// ========== СЕТКА И ОСИ ==========
+const gridHelper = new THREE.GridHelper(60, 60, 0x3a3a50, 0x252538);
+scene.add(gridHelper);
+
+const groundGeo = new THREE.PlaneGeometry(60, 60);
+const groundMat = new THREE.MeshStandardMaterial({ color: 0x15152a, roughness: 0.9, metalness: 0.1 });
+const groundPlane = new THREE.Mesh(groundGeo, groundMat);
+groundPlane.rotation.x = -Math.PI / 2;
+groundPlane.position.y = -0.01;
+groundPlane.receiveShadow = true;
+scene.add(groundPlane);
+
+const axesHelper = new THREE.AxesHelper(10);
+scene.add(axesHelper);
+
+// Плоскость для raycasting (XY)
+const rayPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+
+const raycaster = new THREE.Raycaster();
+const mouseVec = new THREE.Vector2();
+
+// ========== ОПТИМИЗИРОВАННЫЙ РЕНДЕР ==========
+let needsRender = true;
+let frameCount = 0;
+let lastFpsTime = performance.now();
+
+function requestRender() {
+  needsRender = true;
+}
+
+// Анимационный цикл - рендер только при необходимости
+function animate() {
+  requestAnimationFrame(animate);
+  orbitControls.update();
+
+  // FPS
+  frameCount++;
+  const now = performance.now();
+  if (now - lastFpsTime >= 1000) {
+    document.getElementById('fps-counter').textContent = frameCount + ' FPS';
+    frameCount = 0;
+    lastFpsTime = now;
+  }
+
+  if (needsRender) {
+    renderer.render(scene, camera);
+    needsRender = false;
+  }
+}
+animate();
+
+// ========== УВЕДОМЛЕНИЯ ==========
+function notify(msg, type) {
+  if (type === undefined) type = 'success';
+  var c = document.getElementById('notifications');
+  var el = document.createElement('div');
+  el.className = 'notification ' + type;
+  el.textContent = msg;
+  c.appendChild(el);
+  setTimeout(function() {
+    el.style.transition = 'opacity 0.3s';
+    el.style.opacity = '0';
+    setTimeout(function() { el.remove(); }, 300);
+  }, 2500);
+}
+
+// ========== МОДАЛКА ==========
+function showModal(title, bodyHTML, actions) {
+  if (actions === undefined) actions = [];
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').innerHTML = bodyHTML;
+  var ae = document.getElementById('modal-actions');
+  ae.innerHTML = '';
+  actions.forEach(function(a) {
+    var btn = document.createElement('button');
+    btn.className = 'modal-btn' + (a.primary ? ' primary' : '');
+    btn.textContent = a.label;
+    btn.onclick = function() { if (a.action) a.action(); closeModal(); };
+    ae.appendChild(btn);
+  });
+  document.getElementById('modal-overlay').classList.add('show');
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('show');
+}
+
+// ========== МЕНЮ ==========
+window.toggleMenu = function(id) {
+  var menu = document.getElementById(id);
+  var isOpen = menu.classList.contains('show');
+  document.querySelectorAll('.dropdown').forEach(function(d) { d.classList.remove('show'); });
+  if (!isOpen) menu.classList.add('show');
+};
+
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('.menu-btn')) {
+    document.querySelectorAll('.dropdown').forEach(function(d) { d.classList.remove('show'); });
+  }
+});
+
+// ========== ИНСТРУМЕНТЫ ==========
+var toolNames = {
+  select:'Выделение', point:'Точка', line:'Линия', polyline:'Полилиния',
+  rectangle:'Прямоугольник', circle:'Окружность', polygon:'Многоугольник',
+  extrude:'Выдавливание', revolve:'Вращение',
+  union:'Объединение', subtract:'Вычитание', intersect:'Пересечение',
+  move:'Перемещение', rotate:'Вращение', scale:'Масштаб', mirror:'Зеркало',
+  box3d:'3D Куб', sphere3d:'3D Сфера', cylinder3d:'3D Цилиндр', cone3d:'3D Конус'
+};
+
+window.setTool = function(tool) {
+  // Убираем превью
+  if (state.previewMesh) {
+    scene.remove(state.previewMesh);
+    state.previewMesh = null;
+  }
+
+  state.currentTool = tool;
+  state.drawPoints = [];
+  state.isDrawing = false;
+
+  document.querySelectorAll('.tool-btn').forEach(function(b) { b.classList.remove('active'); });
+  var btn = document.querySelector('[data-tool="' + tool + '"]');
+  if (btn) btn.classList.add('active');
+  document.getElementById('current-tool-label').textContent = 'Инструмент: ' + (toolNames[tool] || tool);
+
+  // ВАЖНО: для move/rotate/scale прикрепляем transformControls
+  if (tool === 'move') {
+    transformControls.setMode('translate');
+    if (state.selectedObjects.length > 0) {
+      transformControls.attach(state.selectedObjects[0].mesh);
+    }
+  } else if (tool === 'rotate') {
+    transformControls.setMode('rotate');
+    if (state.selectedObjects.length > 0) {
+      transformControls.attach(state.selectedObjects[0].mesh);
+    }
+  } else if (tool === 'scale') {
+    transformControls.setMode('scale');
+    if (state.selectedObjects.length > 0) {
+      transformControls.attach(state.selectedObjects[0].mesh);
+    }
+  } else {
+    transformControls.detach();
+  }
+  requestRender();
+};
+
+// ========== ПРИВЯЗКИ ==========
+window.toggleSnap = function(snap) {
+  state.snapModes[snap] = !state.snapModes[snap];
+  document.querySelector('[data-snap="' + snap + '"]').classList.toggle('active');
+};
+
+function getSnapPoint(pt) {
+  if (!pt) return pt;
+  var snapped = pt.clone();
+  if (state.snapModes.grid) {
+    var g = state.gridSize;
+    snapped.x = Math.round(snapped.x / g) * g;
+    snapped.y = Math.round(snapped.y / g) * g;
+    snapped.z = Math.round(snapped.z / g) * g;
+  }
+  if (state.snapModes.endpoint) {
+    var closest = null, minDist = state.snapDistance;
+    state.sceneObjects.forEach(function(obj) {
+      if (!obj.params) return;
+      var pts = getGeometryEndpoints(obj);
+      pts.forEach(function(p) {
+        var d = pt.distanceTo(p);
+        if (d < minDist) { minDist = d; closest = p.clone(); }
+      });
+    });
+    if (closest) snapped = closest;
+  }
+  return snapped;
+}
+
+function getGeometryEndpoints(obj) {
+  var pts = [];
+  var p = obj.params;
+  if (!p) return pts;
+  if (obj.type === 'line') {
+    pts.push(new THREE.Vector3(p.x1, p.y1, p.z1 || 0));
+    pts.push(new THREE.Vector3(p.x2, p.y2, p.z2 || 0));
+  } else if (obj.type === 'rectangle') {
+    pts.push(new THREE.Vector3(p.x, p.y, 0));
+    pts.push(new THREE.Vector3(p.x+p.w, p.y, 0));
+    pts.push(new THREE.Vector3(p.x, p.y+p.h, 0));
+    pts.push(new THREE.Vector3(p.x+p.w, p.y+p.h, 0));
+  } else if (obj.type === 'circle') {
+    pts.push(new THREE.Vector3(p.cx, p.cy, 0));
+  } else if (obj.type === 'point') {
+    pts.push(new THREE.Vector3(p.x, p.y, p.z || 0));
+  }
+  return pts;
+}
+
+// ========== ТОЧКА ИЗ МЫШИ ==========
+function getWorldPoint(event) {
+  var rect = renderer.domElement.getBoundingClientRect();
+  mouseVec.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  mouseVec.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(mouseVec, camera);
+
+  var intersection = new THREE.Vector3();
+  if (raycaster.ray.intersectPlane(rayPlane, intersection)) {
+    return getSnapPoint(intersection);
+  }
+  return null;
+}
+
+// ========== МАТЕРИАЛЫ ==========
+function createMaterial(color) {
+  var c = color || 0x7c6ff7;
+  return new THREE.MeshStandardMaterial({
+    color: c, metalness: 0.15, roughness: 0.55, side: THREE.DoubleSide
+  });
+}
+
+function createLineMaterial(color) {
+  return new THREE.LineBasicMaterial({ color: color || 0x7c6ff7 });
+}
+
+function createEdgeMaterial(color) {
+  return new THREE.LineBasicMaterial({ color: color || 0xa0a0c0 });
+}
+
+// ========== ДОБАВЛЕНИЕ ОБЪЕКТА ==========
+function addSceneObject(mesh, name, type, params) {
+  state.objectCounter++;
+  var objName = name || (type + '_' + (state.objectCounter + 1));
+  var obj = { mesh: mesh, name: objName, type: type, params: params || {}, id: state.objectCounter };
+  state.sceneObjects.push(obj);
+  mesh.userData.sceneObj = obj;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  updateSceneTree();
+  saveUndoState();
+  requestRender();
+  return obj;
+}
+
+// ========== ВЫДЕЛЕНИЕ ==========
+function selectObject(obj) {
+  // Снимаем выделение
+  state.selectedObjects.forEach(function(s) {
+    if (s.mesh && s.mesh.material && s.mesh.material.emissive) {
+      s.mesh.material.emissive.setHex(0x000000);
+      s.mesh.material.emissiveIntensity = 1;
+    }
+    if (s.mesh.userData.outlineMesh) {
+      scene.remove(s.mesh.userData.outlineMesh);
+      s.mesh.userData.outlineMesh.geometry && s.mesh.userData.outlineMesh.geometry.dispose();
+      s.mesh.userData.outlineMesh.material && s.mesh.userData.outlineMesh.material.dispose();
+      s.mesh.userData.outlineMesh = null;
+    }
+  });
+  state.selectedObjects = [];
+
+  // ВАЖНО: detach transformControls при смене выделения
+  transformControls.detach();
+
+  if (obj) {
+    state.selectedObjects.push(obj);
+    if (obj.mesh && obj.mesh.material && obj.mesh.material.emissive) {
+      obj.mesh.material.emissive.setHex(0x222266);
+      obj.mesh.material.emissiveIntensity = 0.3;
+    }
+    // Outline
+    if (obj.mesh.geometry && obj.mesh.geometry.type !== 'BufferGeometry') {
+      var outlineMat = new THREE.MeshBasicMaterial({ color: 0x7c6ff7, side: THREE.BackSide });
+      var outlineMesh = new THREE.Mesh(obj.mesh.geometry.clone(), outlineMat);
+      outlineMesh.scale.multiplyScalar(1.03);
+      outlineMesh.position.copy(obj.mesh.position);
+      outlineMesh.rotation.copy(obj.mesh.rotation);
+      outlineMesh.scale.multiply(obj.mesh.scale);
+      scene.add(outlineMesh);
+      obj.mesh.userData.outlineMesh = outlineMesh;
+    }
+    updatePropertiesPanel();
+
+    // ВАЖНО: если активен инструмент move/rotate/scale, прикрепляем gizmo
+    if (['move','rotate','scale'].includes(state.currentTool)) {
+      transformControls.attach(obj.mesh);
+    }
+  }
+  updateSceneTree();
+  requestRender();
+}
+
+// ========== СВОЙСТВА ==========
+window.updateProp = function(prop, axis, value) {
+  if (state.selectedObjects.length === 0) return;
+  var obj = state.selectedObjects[0];
+  var v = parseFloat(value);
+  if (isNaN(v)) return;
+  if (prop === 'position') obj.mesh.position[axis] = v;
+  else if (prop === 'rotation') obj.mesh.rotation[axis] = THREE.MathUtils.degToRad(v);
+  else if (prop === 'scale') obj.mesh.scale[axis] = v;
+  updateOutline(obj);
+  saveUndoState();
+  requestRender();
+};
+
+window.updateColor = function(color) {
+  if (state.selectedObjects.length === 0) return;
+  state.selectedObjects[0].mesh.material.color.set(color);
+  document.getElementById('prop-color-text').textContent = color;
+  saveUndoState();
+  requestRender();
+};
+
+window.updateOpacity = function(val) {
+  if (state.selectedObjects.length === 0) return;
+  var o = parseFloat(val);
+  var obj = state.selectedObjects[0];
+  obj.mesh.material.opacity = o;
+  obj.mesh.material.transparent = o < 1;
+  saveUndoState();
+  requestRender();
+};
+
+window.updateWireframe = function(val) {
+  if (state.selectedObjects.length === 0) return;
+  state.selectedObjects[0].mesh.material.wireframe = val;
+  saveUndoState();
+  requestRender();
+};
+
+function updateOutline(obj) {
+  if (obj.mesh.userData.outlineMesh && obj.mesh.geometry) {
+    obj.mesh.userData.outlineMesh.position.copy(obj.mesh.position);
+    obj.mesh.userData.outlineMesh.rotation.copy(obj.mesh.rotation);
+    obj.mesh.userData.outlineMesh.scale.copy(obj.mesh.scale).multiplyScalar(1.03);
+  }
+}
+
+function updatePropertiesPanel() {
+  if (state.selectedObjects.length === 0) {
+    ['px','py','pz'].forEach(function(id) { document.getElementById('prop-'+id).value = 0; });
+    ['rx','ry','rz'].forEach(function(id) { document.getElementById('prop-'+id).value = 0; });
+    ['sx','sy','sz'].forEach(function(id) { document.getElementById('prop-'+id).value = 1; });
+    return;
+  }
+  var m = state.selectedObjects[0].mesh;
+  document.getElementById('prop-px').value = m.position.x.toFixed(2);
+  document.getElementById('prop-py').value = m.position.y.toFixed(2);
+  document.getElementById('prop-pz').value = m.position.z.toFixed(2);
+  document.getElementById('prop-rx').value = THREE.MathUtils.radToDeg(m.rotation.x).toFixed(1);
+  document.getElementById('prop-ry').value = THREE.MathUtils.radToDeg(m.rotation.y).toFixed(1);
+  document.getElementById('prop-rz').value = THREE.MathUtils.radToDeg(m.rotation.z).toFixed(1);
+  document.getElementById('prop-sx').value = m.scale.x.toFixed(2);
+  document.getElementById('prop-sy').value = m.scale.y.toFixed(2);
+  document.getElementById('prop-sz').value = m.scale.z.toFixed(2);
+  if (m.material) {
+    var c = '#' + m.material.color.getHexString();
+    document.getElementById('prop-color').value = c;
+    document.getElementById('prop-color-text').textContent = c;
+    document.getElementById('prop-opacity').value = m.material.opacity || 1;
+    document.getElementById('prop-wireframe').checked = m.material.wireframe || false;
+  }
+}
+
+// ========== ДЕРЕВО СЦЕНЫ ==========
+function updateSceneTree() {
+  var tree = document.getElementById('scene-tree');
+  tree.innerHTML = '';
+  var icons = { point:'●', line:'╱', polyline:'⌇', rectangle:'▭', circle:'◯', polygon:'⬡',
+    extrude:'▮', revolve:'◎', box:'▣', sphere:'●', cylinder:'⬭', csg:'⧉', cone:'▲' };
+  state.sceneObjects.forEach(function(obj) {
+    var item = document.createElement('div');
+    item.className = 'scene-item' + (state.selectedObjects.includes(obj) ? ' selected' : '');
+    item.innerHTML = '<span class="icon">' + (icons[obj.type] || '◆') + '</span>' + obj.name;
+    item.onclick = function() {
+      selectObject(obj);
+    };
+    tree.appendChild(item);
+  });
+}
+
+// ========== TABS ==========
+window.switchTab = function(tab) {
+  document.querySelectorAll('.panel-tab').forEach(function(t) { t.classList.remove('active'); });
+  document.querySelectorAll('.panel-content').forEach(function(p) { p.style.display = 'none'; });
+  if (tab === 'scene') {
+    document.querySelectorAll('.panel-tab')[0].classList.add('active');
+    document.getElementById('panel-scene').style.display = 'block';
+  } else {
+    document.querySelectorAll('.panel-tab')[1].classList.add('active');
+    document.getElementById('panel-properties').style.display = 'block';
+  }
+};
+
+// ========== СОЗДАНИЕ 2D ПРИМИТИВОВ ==========
+function createPointMesh(pt, color) {
+  var g = new THREE.SphereGeometry(0.12, 12, 12);
+  var m = new THREE.MeshStandardMaterial({ color: color || 0x7c6ff7, emissive: 0x4444aa, emissiveIntensity: 0.5 });
+  var mesh = new THREE.Mesh(g, m);
+  mesh.position.copy(pt);
+  return mesh;
+}
+
+function createLineMesh(start, end, color) {
+  var g = new THREE.BufferGeometry().setFromPoints([start, end]);
+  var m = createLineMaterial(color || 0x7c6ff7);
+  return new THREE.Line(g, m);
+}
+
+function createRectangleMesh(x, y, w, h, color) {
+  var shape = new THREE.Shape();
+  shape.moveTo(x, y);
+  shape.lineTo(x + w, y);
+  shape.lineTo(x + w, y + h);
+  shape.lineTo(x, y + h);
+  shape.closePath();
+
+  var geom = new THREE.ShapeGeometry(shape);
+  var mat = createMaterial(color || 0x7c6ff7);
+  mat.transparent = true;
+  mat.opacity = 0.35;
+  var mesh = new THREE.Mesh(geom, mat);
+
+  var edgeGeom = new THREE.EdgesGeometry(geom);
+  var edgeMat = createEdgeMaterial(color || 0x7c6ff7);
+  var edges = new THREE.LineSegments(edgeGeom, edgeMat);
+  mesh.add(edges);
+  return mesh;
+}
+
+function createCircleMesh(cx, cy, radius, color) {
+  var shape = new THREE.Shape();
+  shape.absarc(cx, cy, radius, 0, Math.PI * 2, false);
+
+  var geom = new THREE.ShapeGeometry(shape, 48);
+  var mat = createMaterial(color || 0x7c6ff7);
+  mat.transparent = true;
+  mat.opacity = 0.35;
+  var mesh = new THREE.Mesh(geom, mat);
+
+  var edgeGeom = new THREE.EdgesGeometry(geom);
+  var edgeMat = createEdgeMaterial(color || 0x7c6ff7);
+  var edges = new THREE.LineSegments(edgeGeom, edgeMat);
+  mesh.add(edges);
+  return mesh;
+}
+
+function createPolygonMesh(cx, cy, radius, sides, color) {
+  var shape = new THREE.Shape();
+  for (var i = 0; i <= sides; i++) {
+    var angle = (i / sides) * Math.PI * 2 - Math.PI / 2;
+    var px = cx + radius * Math.cos(angle);
+    var py = cy + radius * Math.sin(angle);
+    if (i === 0) shape.moveTo(px, py);
+    else shape.lineTo(px, py);
+  }
+
+  var geom = new THREE.ShapeGeometry(shape);
+  var mat = createMaterial(color || 0x7c6ff7);
+  mat.transparent = true;
+  mat.opacity = 0.35;
+  var mesh = new THREE.Mesh(geom, mat);
+
+  var edgeGeom = new THREE.EdgesGeometry(geom);
+  var edgeMat = createEdgeMaterial(color || 0x7c6ff7);
+  var edges = new THREE.LineSegments(edgeGeom, edgeMat);
+  mesh.add(edges);
+  return mesh;
+}
+
+// ========== СОЗДАНИЕ 3D ПРИМИТИВОВ ==========
+function createBox3D(w, h, d, color) {
+  var geom = new THREE.BoxGeometry(w, h, d);
+  var mat = createMaterial(color || 0x7c6ff7);
+  return new THREE.Mesh(geom, mat);
+}
+
+function createSphere3D(radius, color) {
+  var geom = new THREE.SphereGeometry(radius, 32, 32);
+  var mat = createMaterial(color || 0x4ade80);
+  return new THREE.Mesh(geom, mat);
+}
+
+function createCylinder3D(rTop, rBottom, height, color) {
+  var geom = new THREE.CylinderGeometry(rTop, rBottom, height, 32);
+  var mat = createMaterial(color || 0xfbbf24);
+  return new THREE.Mesh(geom, mat);
+}
+
+function createCone3D(radius, height, color) {
+  var geom = new THREE.ConeGeometry(radius, height, 32);
+  var mat = createMaterial(color || 0xf87171);
+  return new THREE.Mesh(geom, mat);
+}
+
+// ========== ВЫДАВЛИВАНИЕ ==========
+function extrudeShape(shape, depth, color) {
+  var settings = { depth: depth, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 3 };
+  var geom = new THREE.ExtrudeGeometry(shape, settings);
+  geom.center();
+  var mat = createMaterial(color || 0x7c6ff7);
+  return new THREE.Mesh(geom, mat);
+}
+
+// ========== ВРАЩЕНИЕ ==========
+function revolveShape(points, segments, color) {
+  var geom = new THREE.LatheGeometry(points, segments || 32);
+  var mat = createMaterial(color || 0x7c6ff7);
+  return new THREE.Mesh(geom, mat);
+}
+
+// ========== CSG ==========
+window.csgOperation = function(operation) {
+  if (state.selectedObjects.length < 2) {
+    notify('Для CSG операции выделите 2 объекта (Ctrl+клик)', 'warning');
+    return;
+  }
+  var objA = state.selectedObjects[0];
+  var objB = state.selectedObjects[1];
+
+  if (!(objA.mesh instanceof THREE.Mesh) || !(objB.mesh instanceof THREE.Mesh)) {
+    notify('CSG работает только с 3D телами', 'error');
+    return;
+  }
+
+  try {
+    var geomA = objA.mesh.geometry.clone().applyMatrix4(objA.mesh.matrixWorld);
+    var geomB = objB.mesh.geometry.clone().applyMatrix4(objB.mesh.matrixWorld);
+
+    var resultGeom;
+    if (operation === 'union') {
+      resultGeom = mergeGeometries(geomA, geomB);
+    } else {
+      notify(operation === 'subtract' ? 'Вычитание: оставлен объект A (полный CSG требует three-bvh-csg)' : 'Пересечение: оставлен объект A', 'warning');
+      removeSceneObject(objB);
+      return;
+    }
+
+    if (!resultGeom) { notify('CSG не выполнена', 'error'); return; }
+    resultGeom.computeVertexNormals();
+
+    var resultMesh = new THREE.Mesh(resultGeom, createMaterial(0x7c6ff7));
+    resultMesh.castShadow = true;
+    resultMesh.receiveShadow = true;
+    addSceneObject(resultMesh, 'CSG_' + operation, 'csg', { operation: operation, sourceA: objA.name, sourceB: objB.name });
+
+    removeSceneObject(objA);
+    removeSceneObject(objB);
+    notify('CSG ' + operation + ' выполнена', 'success');
+  } catch (e) {
+    console.error('CSG:', e);
+    notify('Ошибка CSG: ' + e.message, 'error');
+  }
+};
+
+function mergeGeometries(a, b) {
+  var pA = a.getAttribute('position');
+  var pB = b.getAttribute('position');
+  var nA = a.getAttribute('normal');
+  var nB = b.getAttribute('normal');
+  var total = pA.count + pB.count;
+
+  var positions = new Float32Array(total * 3);
+  var normals = new Float32Array(total * 3);
+
+  var i = 0;
+  for (var j = 0; j < pA.count; j++) {
+    positions[i] = pA.getX(j); positions[i+1] = pA.getY(j); positions[i+2] = pA.getZ(j);
+    if (nA) { normals[i] = nA.getX(j); normals[i+1] = nA.getY(j); normals[i+2] = nA.getZ(j); }
+    i += 3;
+  }
+  for (var k = 0; k < pB.count; k++) {
+    positions[i] = pB.getX(k); positions[i+1] = pB.getY(k); positions[i+2] = pB.getZ(k);
+    if (nB) { normals[i] = nB.getX(k); normals[i+1] = nB.getY(k); normals[i+2] = nB.getZ(k); }
+    i += 3;
+  }
+
+  var merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  return merged;
+}
+
+// ========== УДАЛЕНИЕ ==========
+function removeSceneObject(obj) {
+  if (!obj) return;
+  scene.remove(obj.mesh);
+  if (obj.mesh.userData.outlineMesh) {
+    scene.remove(obj.mesh.userData.outlineMesh);
+    if (obj.mesh.userData.outlineMesh.geometry) obj.mesh.userData.outlineMesh.geometry.dispose();
+    if (obj.mesh.userData.outlineMesh.material) obj.mesh.userData.outlineMesh.material.dispose();
+    obj.mesh.userData.outlineMesh = null;
+  }
+  obj.mesh.traverse(function(child) {
+    if (child.geometry) child.geometry.dispose();
+    if (child.material) {
+      if (Array.isArray(child.material)) child.material.forEach(function(m) { m.dispose(); });
+      else child.material.dispose();
+    }
+  });
+  state.sceneObjects = state.sceneObjects.filter(function(o) { return o !== obj; });
+  state.selectedObjects = state.selectedObjects.filter(function(o) { return o !== obj; });
+  updateSceneTree();
+  updatePropertiesPanel();
+  requestRender();
+}
+
+window.deleteSelected = function() {
+  if (state.selectedObjects.length === 0) {
+    notify('Сначала выделите объект кликом', 'warning');
+    return;
+  }
+  var obj = state.selectedObjects[0];
+  var name = obj.name;
+  transformControls.detach();
+  removeSceneObject(obj);
+  saveUndoState();
+  notify('"' + name + '" удалён', 'success');
+};
+
+// ========== UNDO/REDO ==========
+function snapshotScene() {
+  return JSON.stringify(state.sceneObjects.map(function(obj) {
+    return {
+      name: obj.name, type: obj.type,
+      params: JSON.parse(JSON.stringify(obj.params || {})),
+      pos: { x: obj.mesh.position.x, y: obj.mesh.position.y, z: obj.mesh.position.z },
+      rot: { x: obj.mesh.rotation.x, y: obj.mesh.rotation.y, z: obj.mesh.rotation.z },
+      scl: { x: obj.mesh.scale.x, y: obj.mesh.scale.y, z: obj.mesh.scale.z },
+      color: obj.mesh.material ? '#' + obj.mesh.material.color.getHexString() : '#7c6ff7',
+      id: obj.id
+    };
+  }));
+}
+
+function saveUndoState() {
+  state.undoStack.push(snapshotScene());
+  if (state.undoStack.length > state.maxUndo) state.undoStack.shift();
+  state.redoStack = [];
+}
+
+window.doUndo = function() {
+  if (state.undoStack.length === 0) { notify('Нечего отменять', 'warning'); return; }
+  state.redoStack.push(snapshotScene());
+  transformControls.detach();
+  restoreSceneState(JSON.parse(state.undoStack.pop()));
+  notify('Отменено', 'success');
+};
+
+window.doRedo = function() {
+  if (state.redoStack.length === 0) { notify('Нечего повторять', 'warning'); return; }
+  state.undoStack.push(snapshotScene());
+  transformControls.detach();
+  restoreSceneState(JSON.parse(state.redoStack.pop()));
+  notify('Повторено', 'success');
+};
+
+function restoreSceneState(snap) {
+  // Удаляем все
+  state.sceneObjects.forEach(function(obj) {
+    scene.remove(obj.mesh);
+    if (obj.mesh.userData.outlineMesh) {
+      scene.remove(obj.mesh.userData.outlineMesh);
+      if (obj.mesh.userData.outlineMesh.geometry) obj.mesh.userData.outlineMesh.geometry.dispose();
+      if (obj.mesh.userData.outlineMesh.material) obj.mesh.userData.outlineMesh.material.dispose();
+    }
+    obj.mesh.traverse(function(child) {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) {
+        if (Array.isArray(child.material)) child.material.forEach(function(m) { m.dispose(); });
+        else child.material.dispose();
+      }
+    });
+  });
+  state.sceneObjects = [];
+  state.selectedObjects = [];
+  state.objectCounter = 0;
+
+  snap.forEach(function(s) {
+    state.objectCounter = Math.max(state.objectCounter, s.id);
+    var mesh = recreateFromState(s);
+    if (mesh) {
+      var obj = { mesh: mesh, name: s.name, type: s.type, params: s.params, id: s.id };
+      mesh.userData.sceneObj = obj;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      state.sceneObjects.push(obj);
+    }
+  });
+  updateSceneTree();
+  updatePropertiesPanel();
+  requestRender();
+}
+
+function recreateFromState(s) {
+  var color = new THREE.Color(s.color || '#7c6ff7');
+  var mesh;
+  var p = s.params;
+  if (s.type === 'point') { mesh = createPointMesh(new THREE.Vector3(p.x, p.y, p.z || 0), color); }
+  else if (s.type === 'line') { mesh = createLineMesh(new THREE.Vector3(p.x1,p.y1,p.z1||0), new THREE.Vector3(p.x2,p.y2,p.z2||0), color); }
+  else if (s.type === 'rectangle') { mesh = createRectangleMesh(p.x, p.y, p.w, p.h, color); }
+  else if (s.type === 'circle') { mesh = createCircleMesh(p.cx, p.cy, p.r, color); }
+  else if (s.type === 'polygon') { mesh = createPolygonMesh(p.cx, p.cy, p.r, p.sides, color); }
+  else if (s.type === 'box' || s.type === 'extrude') { mesh = createBox3D(p.w||1, p.h||1, p.d||p.depth||1, color); }
+  else if (s.type === 'sphere') { mesh = createSphere3D(p.r || 1, color); }
+  else if (s.type === 'cylinder') { mesh = createCylinder3D(p.r||1, p.r||1, p.h||1, color); }
+  else if (s.type === 'cone') { mesh = createCone3D(p.r||1, p.h||2, color); }
+  else { mesh = createBox3D(1,1,1,color); }
+
+  mesh.position.set(s.pos.x, s.pos.y, s.pos.z);
+  mesh.rotation.set(s.rot.x, s.rot.y, s.rot.z);
+  mesh.scale.set(s.scl.x, s.scl.y, s.scl.z);
+  return mesh;
+}
+
+// ========== ЭКСПОРТ ==========
+window.exportSTL = function() {
+  if (state.sceneObjects.length === 0) { notify('Сцена пуста', 'warning'); return; }
+  try {
+    var exporter = new STLExporter();
+    var meshes = state.sceneObjects.filter(function(o) { return o.mesh instanceof THREE.Mesh; }).map(function(o) { return o.mesh; });
+    if (meshes.length === 0) { notify('Нет 3D объектов', 'warning'); return; }
+    var group = new THREE.Group();
+    meshes.forEach(function(m) { group.add(m.clone()); });
+    var result = exporter.parse(group, { binary: true });
+    downloadBlob(result, 'model.stl', 'application/octet-stream');
+    notify('STL экспортирован', 'success');
+  } catch (e) { notify('Ошибка STL: ' + e.message, 'error'); }
+};
+
+window.exportOBJ = function() {
+  if (state.sceneObjects.length === 0) { notify('Сцена пуста', 'warning'); return; }
+  try {
+    var exporter = new OBJExporter();
+    var meshes = state.sceneObjects.filter(function(o) { return o.mesh instanceof THREE.Mesh || o.mesh instanceof THREE.Line; }).map(function(o) { return o.mesh; });
+    if (meshes.length === 0) { notify('Нет объектов', 'warning'); return; }
+    var group = new THREE.Group();
+    meshes.forEach(function(m) { group.add(m.clone()); });
+    var result = exporter.parse(group);
+    downloadBlob(new Blob([result], { type: 'text/plain' }), 'model.obj', 'text/plain');
+    notify('OBJ экспортирован', 'success');
+  } catch (e) { notify('Ошибка OBJ: ' + e.message, 'error'); }
+};
+
+window.exportPNG = function() {
+  try {
+    renderer.render(scene, camera);
+    var link = document.createElement('a');
+    link.download = 'screenshot.png';
+    link.href = renderer.domElement.toDataURL('image/png');
+    link.click();
+    notify('Скриншот сохранён', 'success');
+  } catch (e) { notify('Ошибка: ' + e.message, 'error'); }
+};
+
+function downloadBlob(data, filename, mimeType) {
+  var blob = data instanceof Blob ? data : new Blob([data], { type: mimeType });
+  var url = URL.createObjectURL(blob);
+  var link = document.createElement('a');
+  link.href = url; link.download = filename;
+  document.body.appendChild(link); link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+// ========== ДЕЙСТВИЯ ==========
+window.actionNew = function() {
+  showModal('Новый проект', '<p>Очистить текущую сцену? Все объекты будут удалены.</p>', [
+    { label: 'Отмена' },
+    { label: 'Очистить', primary: true, action: function() {
+      state.sceneObjects.forEach(function(obj) {
+        scene.remove(obj.mesh);
+        if (obj.mesh.userData.outlineMesh) {
+          scene.remove(obj.mesh.userData.outlineMesh);
+          if (obj.mesh.userData.outlineMesh.geometry) obj.mesh.userData.outlineMesh.geometry.dispose();
+          if (obj.mesh.userData.outlineMesh.material) obj.mesh.userData.outlineMesh.material.dispose();
+        }
+        obj.mesh.traverse(function(child) {
+          if (child.geometry) child.geometry.dispose();
+          if (child.material) {
+            if (Array.isArray(child.material)) child.material.forEach(function(m) { m.dispose(); });
+            else child.material.dispose();
+          }
+        });
+      });
+      state.sceneObjects = []; state.selectedObjects = []; state.objectCounter = 0;
+      state.undoStack = []; state.redoStack = [];
+      transformControls.detach();
+      updateSceneTree(); updatePropertiesPanel(); requestRender();
+      notify('Сцена очищена', 'success');
+    }}
+  ]);
+};
+
+window.copySelected = function() {
+  if (state.selectedObjects.length === 0) { notify('Сначала выделите объект', 'warning'); return; }
+  var src = state.selectedObjects[0];
+  var cloned = src.mesh.clone();
+  cloned.position.x += 1; cloned.position.y += 1;
+  cloned.material = src.mesh.material.clone();
+  cloned.castShadow = true; cloned.receiveShadow = true;
+  addSceneObject(cloned, src.name + '_copy', src.type, JSON.parse(JSON.stringify(src.params)));
+  notify('Объект скопирован', 'success');
+};
+
+window.selectAll = function() {
+  if (state.sceneObjects.length > 0) selectObject(state.sceneObjects[state.sceneObjects.length - 1]);
+};
+
+window.setView = function(view) {
+  var d = 15;
+  if (view === 'front') camera.position.set(0, 0, d);
+  else if (view === 'top') camera.position.set(0, d, 0.01);
+  else if (view === 'right') camera.position.set(d, 0, 0);
+  else camera.position.set(12, 12, 12);
+  orbitControls.target.set(0, 0, 0);
+  orbitControls.update();
+  requestRender();
+};
+
+window.toggleGrid = function() {
+  state.showGrid = !state.showGrid;
+  gridHelper.visible = state.showGrid;
+  groundPlane.visible = state.showGrid;
+  requestRender();
+};
+
+window.toggleAxes = function() {
+  state.showAxes = !state.showAxes;
+  axesHelper.visible = state.showAxes;
+  requestRender();
+};
+
+// ========== ДОБАВЛЕНИЕ 3D ПРИМИТИВОВ ==========
+window.addBox3D = function() {
+  showModal('3D Куб',
+    '<div class="prop-row"><span class="prop-label" style="min-width:50px">Ширина</span><input class="prop-input" id="bw" type="number" value="2" step="0.5" min="0.1"></div>' +
+    '<div class="prop-row"><span class="prop-label" style="min-width:50px">Высота</span><input class="prop-input" id="bh" type="number" value="2" step="0.5" min="0.1"></div>' +
+    '<div class="prop-row"><span class="prop-label" style="min-width:50px">Глубина</span><input class="prop-input" id="bd" type="number" value="2" step="0.5" min="0.1"></div>', [
+    { label: 'Отмена' },
+    { label: 'Создать', primary: true, action: function() {
+      var w = parseFloat(document.getElementById('bw').value) || 2;
+      var h = parseFloat(document.getElementById('bh').value) || 2;
+      var d = parseFloat(document.getElementById('bd').value) || 2;
+      var mesh = createBox3D(w, h, d);
+      addSceneObject(mesh, 'Box_' + (state.objectCounter + 1), 'box', { w: w, h: h, d: d });
+      notify('Куб ' + w + 'x' + h + 'x' + d + ' создан', 'success');
+    }}
+  ]);
+};
+
+window.addSphere3D = function() {
+  showModal('3D Сфера',
+    '<div class="prop-row"><span class="prop-label" style="min-width:50px">Радиус</span><input class="prop-input" id="sr" type="number" value="1" step="0.5" min="0.1"></div>', [
+    { label: 'Отмена' },
+    { label: 'Создать', primary: true, action: function() {
+      var r = parseFloat(document.getElementById('sr').value) || 1;
+      var mesh = createSphere3D(r);
+      addSceneObject(mesh, 'Sphere_' + (state.objectCounter + 1), 'sphere', { r: r });
+      notify('Сфера r=' + r + ' создана', 'success');
+    }}
+  ]);
+};
+
+window.addCylinder3D = function() {
+  showModal('3D Цилиндр',
+    '<div class="prop-row"><span class="prop-label" style="min-width:50px">Радиус</span><input class="prop-input" id="cr" type="number" value="1" step="0.5" min="0.1"></div>' +
+    '<div class="prop-row"><span class="prop-label" style="min-width:50px">Высота</span><input class="prop-input" id="ch" type="number" value="2" step="0.5" min="0.1"></div>', [
+    { label: 'Отмена' },
+    { label: 'Создать', primary: true, action: function() {
+      var r = parseFloat(document.getElementById('cr').value) || 1;
+      var h = parseFloat(document.getElementById('ch').value) || 2;
+      var mesh = createCylinder3D(r, r, h);
+      addSceneObject(mesh, 'Cylinder_' + (state.objectCounter + 1), 'cylinder', { r: r, h: h });
+      notify('Цилиндр r=' + r + ' h=' + h + ' создан', 'success');
+    }}
+  ]);
+};
+
+window.addCone3D = function() {
+  showModal('3D Конус',
+    '<div class="prop-row"><span class="prop-label" style="min-width:50px">Радиус</span><input class="prop-input" id="coner" type="number" value="1" step="0.5" min="0.1"></div>' +
+    '<div class="prop-row"><span class="prop-label" style="min-width:50px">Высота</span><input class="prop-input" id="coneh" type="number" value="2" step="0.5" min="0.1"></div>', [
+    { label: 'Отмена' },
+    { label: 'Создать', primary: true, action: function() {
+      var r = parseFloat(document.getElementById('coner').value) || 1;
+      var h = parseFloat(document.getElementById('coneh').value) || 2;
+      var mesh = createCone3D(r, h);
+      addSceneObject(mesh, 'Cone_' + (state.objectCounter + 1), 'cone', { r: r, h: h });
+      notify('Конус r=' + r + ' h=' + h + ' создан', 'success');
+    }}
+  ]);
+};
+
+// ========== ОБРАБОТКА МЫШИ ==========
+var mouseDownPos = null;
+var isMouseDragging = false;
+
+renderer.domElement.addEventListener('mousedown', function(e) {
+  if (e.button !== 0) return;
+  mouseDownPos = { x: e.clientX, y: e.clientY };
+  isMouseDragging = false;
+});
+
+renderer.domElement.addEventListener('mousemove', function(e) {
+  if (mouseDownPos) {
+    var dx = e.clientX - mouseDownPos.x;
+    var dy = e.clientY - mouseDownPos.y;
+    if (Math.abs(dx) > 3 || Math.abs(dy) > 3) isMouseDragging = true;
+  }
+
+  var pt = getWorldPoint(e);
+  if (pt) {
+    document.getElementById('coord-x').textContent = pt.x.toFixed(2);
+    document.getElementById('coord-y').textContent = pt.y.toFixed(2);
+    document.getElementById('coord-z').textContent = pt.z.toFixed(2);
+  }
+
+  // Превью при рисовании
+  if (pt && state.isDrawing) {
+    if (state.previewMesh) { scene.remove(state.previewMesh); state.previewMesh = null; }
+
+    if (state.currentTool === 'rectangle' && state.drawPoints.length === 1) {
+      var start = state.drawPoints[0];
+      var x = Math.min(start.x, pt.x);
+      var y = Math.min(start.y, pt.y);
+      var w = Math.abs(pt.x - start.x);
+      var h = Math.abs(pt.y - start.y);
+      state.previewMesh = createRectangleMesh(x, y, w, h, 0x5555aa);
+      state.previewMesh.material.opacity = 0.2;
+      scene.add(state.previewMesh);
+    }
+    else if (state.currentTool === 'circle' && state.drawPoints.length === 1) {
+      var center = state.drawPoints[0];
+      var radius = center.distanceTo(pt);
+      if (radius > 0.01) {
+        state.previewMesh = createCircleMesh(center.x, center.y, radius, 0x5555aa);
+        state.previewMesh.material.opacity = 0.2;
+        scene.add(state.previewMesh);
+      }
+    }
+    else if (state.currentTool === 'line' && state.drawPoints.length === 1) {
+      state.previewMesh = createLineMesh(state.drawPoints[0], pt, 0x5555aa);
+      scene.add(state.previewMesh);
+    }
+    requestRender();
+  }
+
+  handleSnapIndicator(e, pt);
+});
+
+renderer.domElement.addEventListener('mouseup', function(e) {
+  if (e.button !== 0) return;
+  var wasDragging = isMouseDragging;
+  isMouseDragging = false;
+  mouseDownPos = null;
+  if (wasDragging) return;
+
+  var pt = getWorldPoint(e);
+  if (!pt) return;
+  handleToolClick(pt, e);
+});
+
+function handleSnapIndicator(event, pt) {
+  var indicator = document.getElementById('snap-indicator');
+  if (!pt) { indicator.style.display = 'none'; return; }
+  var rect = renderer.domElement.getBoundingClientRect();
+  var screenPos = pt.clone().project(camera);
+  var x = (screenPos.x * 0.5 + 0.5) * rect.width + rect.left;
+  var y = (-screenPos.y * 0.5 + 0.5) * rect.height + rect.top;
+  indicator.style.display = 'block';
+  indicator.style.left = x + 'px';
+  indicator.style.top = y + 'px';
+}
+
+// ========== ОБРАБОТКА ИНСТРУМЕНТОВ ==========
+function handleToolClick(pt, event) {
+  var tool = state.currentTool;
+  if (tool === 'select') handleSelectClick(pt, event);
+  else if (tool === 'point') handlePointTool(pt);
+  else if (tool === 'line') handleLineTool(pt);
+  else if (tool === 'polyline') handlePolylineTool(pt);
+  else if (tool === 'rectangle') handleRectangleTool(pt);
+  else if (tool === 'circle') handleCircleTool(pt);
+  else if (tool === 'polygon') handlePolygonTool(pt);
+  else if (tool === 'extrude') handleExtrudeTool(pt);
+  else if (tool === 'revolve') handleRevolveTool(pt);
+  else if (tool === 'mirror') handleMirrorTool(pt);
+}
+
+function handleSelectClick(pt, event) {
+  // Ctrl+клик для мульти-выделения (CSG)
+  var isCtrl = event.ctrlKey || event.metaKey;
+
+  raycaster.setFromCamera(mouseVec, camera);
+  var meshes = state.sceneObjects.map(function(o) { return o.mesh; });
+  var intersects = raycaster.intersectObjects(meshes, true);
+
+  if (intersects.length > 0) {
+    var hitMesh = intersects[0].object;
+    while (hitMesh && !hitMesh.userData.sceneObj && hitMesh.parent) {
+      hitMesh = hitMesh.parent;
+    }
+    var obj = hitMesh ? hitMesh.userData.sceneObj : null;
+    if (obj) {
+      if (isCtrl) {
+        // Мульти-выделение для CSG
+        if (state.selectedObjects.length < 2) {
+          if (!state.selectedObjects.includes(obj)) {
+            state.selectedObjects.push(obj);
+            if (obj.mesh && obj.mesh.material && obj.mesh.material.emissive) {
+              obj.mesh.material.emissive.setHex(0x222266);
+              obj.mesh.material.emissiveIntensity = 0.3;
+            }
+          }
+          if (state.selectedObjects.length === 2) {
+            notify('2 объекта выделены. Выберите CSG операцию.', 'success');
+          }
+        }
+      } else {
+        selectObject(obj);
+      }
+    } else {
+      if (!isCtrl) selectObject(null);
+    }
+  } else {
+    if (!isCtrl) selectObject(null);
+  }
+  requestRender();
+}
+
+function handlePointTool(pt) {
+  var mesh = createPointMesh(pt, 0x7c6ff7);
+  addSceneObject(mesh, 'Point_' + (state.objectCounter + 1), 'point', { x: pt.x, y: pt.y, z: pt.z });
+  notify('Точка создана', 'success');
+}
+
+function handleLineTool(pt) {
+  if (!state.isDrawing) {
+    state.drawPoints = [pt.clone()];
+    state.isDrawing = true;
+    notify('Кликните вторую точку', 'success');
+  } else {
+    if (state.previewMesh) { scene.remove(state.previewMesh); state.previewMesh = null; }
+    var start = state.drawPoints[0];
+    var mesh = createLineMesh(start, pt, 0x7c6ff7);
+    addSceneObject(mesh, 'Line_' + (state.objectCounter + 1), 'line', {
+      x1: start.x, y1: start.y, z1: start.z, x2: pt.x, y2: pt.y, z2: pt.z
+    });
+    state.drawPoints = []; state.isDrawing = false;
+    notify('Линия создана', 'success');
+  }
+}
+
+function handlePolylineTool(pt) {
+  if (!state.isDrawing) {
+    state.drawPoints = [pt.clone()];
+    state.isDrawing = true;
+    notify('Кликайте вершины. Двойной клик = завершить.', 'success');
+  } else {
+    state.drawPoints.push(pt.clone());
+  }
+}
+
+renderer.domElement.addEventListener('dblclick', function(e) {
+  if (state.currentTool === 'polyline' && state.drawPoints.length >= 2) {
+    var points = state.drawPoints.map(function(p) { return new THREE.Vector3(p.x, p.y, p.z); });
+    var geom = new THREE.BufferGeometry().setFromPoints(points);
+    var mat = createLineMaterial(0x7c6ff7);
+    var line = new THREE.Line(geom, mat);
+    addSceneObject(line, 'Polyline_' + (state.objectCounter + 1), 'polyline', {
+      points: state.drawPoints.map(function(p) { return { x: p.x, y: p.y, z: p.z }; })
+    });
+    state.drawPoints = []; state.isDrawing = false;
+    notify('Полилиния создана', 'success');
+  } else if (state.currentTool === 'polygon' && state.drawPoints.length >= 3) {
+    finishPolygon();
+  }
+});
+
+function handleRectangleTool(pt) {
+  if (!state.isDrawing) {
+    state.drawPoints = [pt.clone()];
+    state.isDrawing = true;
+    notify('Кликните противоположный угол', 'success');
+  } else {
+    if (state.previewMesh) { scene.remove(state.previewMesh); state.previewMesh = null; }
+    var start = state.drawPoints[0];
+    var x = Math.min(start.x, pt.x);
+    var y = Math.min(start.y, pt.y);
+    var w = Math.abs(pt.x - start.x);
+    var h = Math.abs(pt.y - start.y);
+    if (w < 0.01 && h < 0.01) { state.drawPoints = []; state.isDrawing = false; return; }
+    var mesh = createRectangleMesh(x, y, w, h, 0x7c6ff7);
+    addSceneObject(mesh, 'Rect_' + (state.objectCounter + 1), 'rectangle', { x: x, y: y, w: w, h: h });
+    state.drawPoints = []; state.isDrawing = false;
+    notify('Прямоугольник создан', 'success');
+  }
+}
+
+function handleCircleTool(pt) {
+  if (!state.isDrawing) {
+    state.drawPoints = [pt.clone()];
+    state.isDrawing = true;
+    notify('Кликните для задания радиуса', 'success');
+  } else {
+    if (state.previewMesh) { scene.remove(state.previewMesh); state.previewMesh = null; }
+    var center = state.drawPoints[0];
+    var radius = center.distanceTo(pt);
+    if (radius < 0.01) { state.drawPoints = []; state.isDrawing = false; return; }
+    var mesh = createCircleMesh(center.x, center.y, radius, 0x7c6ff7);
+    addSceneObject(mesh, 'Circle_' + (state.objectCounter + 1), 'circle', { cx: center.x, cy: center.y, r: radius });
+    state.drawPoints = []; state.isDrawing = false;
+    notify('Окружность создана', 'success');
+  }
+}
+
+function handlePolygonTool(pt) {
+  if (state.drawPoints.length === 0) {
+    state.drawPoints = [pt.clone()];
+    state.isDrawing = true;
+    notify('Кликайте вершины. Двойной клик = завершить.', 'success');
+  } else {
+    state.drawPoints.push(pt.clone());
+  }
+}
+
+function finishPolygon() {
+  var pts = state.drawPoints;
+  if (pts.length < 3) { state.drawPoints = []; state.isDrawing = false; return; }
+  var cx = 0, cy = 0;
+  pts.forEach(function(p) { cx += p.x; cy += p.y; });
+  cx /= pts.length; cy /= pts.length;
+  var maxR = 0;
+  pts.forEach(function(p) { var r = Math.sqrt((p.x-cx)*(p.x-cx) + (p.y-cy)*(p.y-cy)); if (r > maxR) maxR = r; });
+  var mesh = createPolygonMesh(cx, cy, maxR, pts.length, 0x7c6ff7);
+  addSceneObject(mesh, 'Polygon_' + (state.objectCounter + 1), 'polygon', {
+    cx: cx, cy: cy, r: maxR, sides: pts.length, vertices: pts.map(function(p) { return { x: p.x, y: p.y }; })
+  });
+  state.drawPoints = []; state.isDrawing = false;
+  notify('Многоугольник создан (' + pts.length + ' сторон)', 'success');
+}
+
+// ========== ВЫДАВЛИВАНИЕ ==========
+function handleExtrudeTool(pt) {
+  if (state.selectedObjects.length === 0) { notify('Выделите 2D объект', 'warning'); return; }
+  var obj = state.selectedObjects[0];
+  var depth = Math.max(1, pt.distanceTo(new THREE.Vector3(obj.mesh.position.x, obj.mesh.position.y, 0)));
+  showModal('Выдавливание',
+    '<div class="prop-row"><span class="prop-label" style="min-width:60px">Глубина</span><input class="prop-input" id="extrude-depth" type="number" value="' + depth.toFixed(2) + '" step="0.5" min="0.1"></div>', [
+    { label: 'Отмена' },
+    { label: 'Выдавить', primary: true, action: function() {
+      var d = parseFloat(document.getElementById('extrude-depth').value);
+      if (isNaN(d) || d <= 0) { notify('Некорректная глубина', 'error'); return; }
+      performExtrude(obj, d);
+    }}
+  ]);
+}
+
+function performExtrude(obj, depth) {
+  var params = obj.params;
+  var shape;
+  if (obj.type === 'rectangle') {
+    shape = new THREE.Shape();
+    shape.moveTo(params.x, params.y);
+    shape.lineTo(params.x+params.w, params.y);
+    shape.lineTo(params.x+params.w, params.y+params.h);
+    shape.lineTo(params.x, params.y+params.h);
+    shape.closePath();
+  } else if (obj.type === 'circle') {
+    shape = new THREE.Shape();
+    shape.absarc(params.cx, params.cy, params.r, 0, Math.PI*2, false);
+  } else if (obj.type === 'polygon' && params.vertices) {
+    shape = new THREE.Shape();
+    params.vertices.forEach(function(v, i) { if (i===0) shape.moveTo(v.x, v.y); else shape.lineTo(v.x, v.y); });
+  } else {
+    notify('Тип "' + obj.type + '" не поддерживает выдавливание', 'error');
+    return;
+  }
+  var mesh = extrudeShape(shape, depth, 0x7c6ff7);
+  addSceneObject(mesh, 'Extrude_' + (state.objectCounter + 1), 'extrude', Object.assign({}, params, { depth: depth, sourceType: obj.type }));
+  notify('Выдавлено (глубина: ' + depth.toFixed(2) + ')', 'success');
+  selectObject(null);
+}
+
+// ========== ВРАЩЕНИЕ ==========
+function handleRevolveTool(pt) {
+  if (state.selectedObjects.length === 0) { notify('Выделите 2D контур', 'warning'); return; }
+  var obj = state.selectedObjects[0];
+  var params = obj.params;
+  var points;
+
+  if (obj.type === 'circle') {
+    points = [];
+    var seg = 32;
+    for (var i = 0; i <= seg; i++) {
+      var angle = (i / seg) * Math.PI;
+      points.push(new THREE.Vector2(params.cx + params.r * Math.cos(angle), params.cy + params.r * Math.sin(angle)));
+    }
+  } else if (obj.type === 'rectangle') {
+    points = [
+      new THREE.Vector2(params.x, params.y),
+      new THREE.Vector2(params.x+params.w, params.y),
+      new THREE.Vector2(params.x+params.w, params.y+params.h),
+      new THREE.Vector2(params.x, params.y+params.h)
+    ];
+  } else {
+    notify('Тип "' + obj.type + '" не поддерживает вращение', 'error');
+    return;
+  }
+
+  var mesh = revolveShape(points, 32, 0x7c6ff7);
+  addSceneObject(mesh, 'Revolve_' + (state.objectCounter + 1), 'revolve', Object.assign({}, params, { segments: 32, sourceType: obj.type }));
+  notify('Объект создан вращением', 'success');
+  selectObject(null);
+}
+
+// ========== ЗЕРКАЛО ==========
+function handleMirrorTool(pt) {
+  if (state.selectedObjects.length === 0) { notify('Выделите объект', 'warning'); return; }
+  var obj = state.selectedObjects[0];
+  var cloned = obj.mesh.clone();
+  cloned.material = obj.mesh.material.clone();
+  cloned.scale.x *= -1;
+  cloned.position.x = pt.x * 2 - obj.mesh.position.x;
+  cloned.castShadow = true;
+  cloned.receiveShadow = true;
+  addSceneObject(cloned, obj.name + '_mirror', obj.type, JSON.parse(JSON.stringify(obj.params)));
+  notify('Объект отражён', 'success');
+}
+
+// ========== КОМАНДНАЯ СТРОКА ==========
+window.handleCommand = function(event) {
+  var input = document.getElementById('command-input');
+  var cmd = input.value.trim().toLowerCase();
+  if (event.key === 'Enter' && cmd) {
+    state.commandHistory.push(cmd);
+    state.commandIndex = state.commandHistory.length;
+    executeCommand(cmd);
+    input.value = '';
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (state.commandIndex > 0) { state.commandIndex--; input.value = state.commandHistory[state.commandIndex]; }
+  } else if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    if (state.commandIndex < state.commandHistory.length - 1) { state.commandIndex++; input.value = state.commandHistory[state.commandIndex]; }
+    else { state.commandIndex = state.commandHistory.length; input.value = ''; }
+  }
+};
+
+function executeCommand(cmd) {
+  var parts = cmd.split(/\s+/);
+  var c = parts[0];
+  if (c === 'box' || c === 'cube') {
+    var w=parseFloat(parts[1])||1, h=parseFloat(parts[2])||1, d=parseFloat(parts[3])||1;
+    var mesh = createBox3D(w,h,d);
+    addSceneObject(mesh, 'Box_'+(state.objectCounter+1), 'box', {w:w,h:h,d:d});
+    notify('Box создан', 'success');
+  } else if (c === 'sphere' || c === 'sph') {
+    var r=parseFloat(parts[1])||1;
+    addSceneObject(createSphere3D(r), 'Sphere_'+(state.objectCounter+1), 'sphere', {r:r});
+    notify('Sphere создана', 'success');
+  } else if (c === 'cylinder' || c === 'cyl') {
+    var r=parseFloat(parts[1])||1, h=parseFloat(parts[2])||2;
+    addSceneObject(createCylinder3D(r,r,h), 'Cylinder_'+(state.objectCounter+1), 'cylinder', {r:r,h:h});
+    notify('Cylinder создан', 'success');
+  } else if (c === 'cone') {
+    var r=parseFloat(parts[1])||1, h=parseFloat(parts[2])||2;
+    addSceneObject(createCone3D(r,h), 'Cone_'+(state.objectCounter+1), 'cone', {r:r,h:h});
+    notify('Cone создан', 'success');
+  } else if (c === 'clear' || c === 'cls') {
+    state.sceneObjects.forEach(function(obj) {
+      scene.remove(obj.mesh);
+      if (obj.mesh.userData.outlineMesh) { scene.remove(obj.mesh.userData.outlineMesh); }
+      obj.mesh.traverse(function(child) {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) { if (Array.isArray(child.material)) child.material.forEach(function(m) { m.dispose(); }); else child.material.dispose(); }
+      });
+    });
+    state.sceneObjects=[]; state.selectedObjects=[];
+    transformControls.detach();
+    updateSceneTree(); updatePropertiesPanel(); requestRender();
+    notify('Сцена очищена', 'success');
+  } else if (c === 'undo') { doUndo(); }
+  else if (c === 'redo') { doRedo(); }
+  else if (c === 'move') {
+    if (state.selectedObjects.length === 0) { notify('Выделите объект', 'warning'); return; }
+    var dx=parseFloat(parts[1])||0, dy=parseFloat(parts[2])||0, dz=parseFloat(parts[3])||0;
+    var obj = state.selectedObjects[0];
+    obj.mesh.position.x+=dx; obj.mesh.position.y+=dy; obj.mesh.position.z+=dz;
+    updateOutline(obj); updatePropertiesPanel(); requestRender();
+    notify('Перемещён', 'success');
+  } else if (c === 'rotate') {
+    if (state.selectedObjects.length === 0) { notify('Выделите объект', 'warning'); return; }
+    var angle=THREE.MathUtils.degToRad(parseFloat(parts[1])||0);
+    var axis=parts[2]||'y';
+    var obj = state.selectedObjects[0];
+    if (axis==='x') obj.mesh.rotation.x+=angle;
+    else if (axis==='y') obj.mesh.rotation.y+=angle;
+    else if (axis==='z') obj.mesh.rotation.z+=angle;
+    updateOutline(obj); updatePropertiesPanel(); requestRender();
+    notify('Повёрнут', 'success');
+  } else if (c === 'scale') {
+    if (state.selectedObjects.length === 0) { notify('Выделите объект', 'warning'); return; }
+    var s=parseFloat(parts[1])||1;
+    state.selectedObjects[0].mesh.scale.multiplyScalar(s);
+    updateOutline(state.selectedObjects[0]);
+    updatePropertiesPanel(); requestRender();
+    notify('Масштабирован', 'success');
+  } else if (c === 'delete' || c === 'del') {
+    deleteSelected();
+  } else if (c === 'help') {
+    notify('box, sphere, cylinder, cone, clear, undo, redo, move, rotate, scale, delete, help', 'success');
+  } else {
+    var x=parseFloat(parts[0]), y=parseFloat(parts[1]);
+    if (!isNaN(x) && !isNaN(y)) {
+      notify('(' + x.toFixed(2) + ', ' + y.toFixed(2) + ', ' + (parts[2]||'0') + ')', 'success');
+    } else {
+      notify('Неизвестная команда. Введите help', 'warning');
+    }
+  }
+}
+
+// ========== ГОРЯЧИЕ КЛАВИШИ ==========
+document.addEventListener('keydown', function(e) {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.ctrlKey || e.metaKey) {
+    if (e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo(); }
+    else if (e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo(); }
+    else if (e.key.toLowerCase() === 'n') { e.preventDefault(); actionNew(); }
+    else if (e.key.toLowerCase() === 'a') { e.preventDefault(); selectAll(); }
+    else if (e.key.toLowerCase() === 'c') { e.preventDefault(); copySelected(); }
+    return;
+  }
+  switch(e.key.toLowerCase()) {
+    case 'v': setTool('select'); break;
+    case 'p': setTool('point'); break;
+    case 'l': setTool('line'); break;
+    case 'r': setTool('rectangle'); break;
+    case 'c': setTool('circle'); break;
+    case 'e': setTool('extrude'); break;
+    case 'b': addBox3D(); break;
+    case 's': addSphere3D(); break;
+    case 'y': addCylinder3D(); break;
+    case 'n': addCone3D(); break;
+    case 'escape':
+      state.drawPoints = []; state.isDrawing = false;
+      if (state.previewMesh) { scene.remove(state.previewMesh); state.previewMesh = null; }
+      selectObject(null); transformControls.detach();
+      notify('Отменено', 'success');
+      break;
+    case 'delete': case 'backspace': deleteSelected(); break;
+    case 'enter': document.getElementById('command-input').focus(); break;
+  }
+});
+
+// ========== ДЕМО-ОБЪЕКТЫ ==========
+function addDemoObjects() {
+  var box1 = createBox3D(2, 2, 2, 0x7c6ff7);
+  box1.position.set(-3, 1, -3);
+  addSceneObject(box1, 'Box_01', 'box', { w:2, h:2, d:2 });
+
+  var sph1 = createSphere3D(1, 0x4ade80);
+  sph1.position.set(3, 1, -3);
+  addSceneObject(sph1, 'Sphere_01', 'sphere', { r:1 });
+
+  var cyl1 = createCylinder3D(0.8, 0.8, 2.5, 0xfbbf24);
+  cyl1.position.set(0, 1.25, 3);
+  addSceneObject(cyl1, 'Cylinder_01', 'cylinder', { r:0.8, h:2.5 });
+
+  var cone1 = createCone3D(1, 2, 0xf87171);
+  cone1.position.set(4, 1, 3);
+  addSceneObject(cone1, 'Cone_01', 'cone', { r:1, h:2 });
+}
+
+addDemoObjects();
+notify('WebCAD загружен. V=выделение, L=линия, R=прямоугольник, Del=удалить', 'success');
+saveUndoState();
+
+</script>
+</body>
+</html>
+
